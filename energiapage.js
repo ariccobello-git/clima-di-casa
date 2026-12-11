@@ -42,7 +42,7 @@
     var rows = E.INV.map(function (x) { var Q = E.caloreMese(st, x, tm), k = E.costi(Q, tm(x), pr); return { m: x, Q: Q, k: k, w: k.gas < k.elettrica ? 'gas' : 'elettrica' }; });
     var kM = rows.filter(function (r) { return r.m === m; })[0], v = E.verdetto(st.fonte, kM.k);
     var stag = { gas: 0, elettrica: 0, best: 0 }; rows.forEach(function (r) { stag.gas += r.k.gas; stag.elettrica += r.k.elettrica; stag.best += Math.min(r.k.gas, r.k.elettrica); });
-    var altra = st.fonte === 'gas' ? 'elettrica' : 'gas', e1 = E.etichetta(st.fonte);
+    var altra = st.fonte === 'misto' ? 'gas' : (st.fonte === 'gas' ? 'elettrica' : 'gas'), e1 = E.etichetta(st.fonte);
     var h = '<div class="hd"><a class="back" href="index.html">' + U.I('back') + 'Stagioni</a><a class="back" href="setup.html">' + U.I('gear') + 'Setup</a></div><div><h1>Energia</h1><p>Quale fonte conviene per scaldare casa, con i prezzi di oggi.</p></div>';
     h += '<section class="hero"><div style="min-width:0"><small>Stai usando</small><span class="big tn" style="font-size:40px">' + e1.nome + '</span><span class="amt">' + (v.cambia ? 'Conviene passare a ' + E.etichetta(v.verso).nome.toLowerCase() : 'Va bene così') + '</span></div><div class="wm">' + U.I(e1.icon) + '</div></section>';
     h += BU.revisione(st) + '<div id="cons"></div>' + reportCard(st, now, tm, pr);
@@ -50,7 +50,22 @@
       (v.cambia ? '<p class="ok">Passa a ' + E.etichetta(v.verso).nome.toLowerCase() + ': risparmi circa ' + eur(v.risparmio) + ' al mese.</p>'
         : '<p class="ok">Resta con ' + e1.nome.toLowerCase() + '. ' + (v.risparmio > 0 ? 'Cambiare farebbe risparmiare solo ' + eur(v.risparmio) + ' al mese: non vale la pena.' : 'È già la scelta più economica (' + eur(Math.abs(kM.k[altra] - kM.k[st.fonte])) + ' al mese in meno rispetto a ' + E.etichetta(altra).nome.toLowerCase() + ').') + '</p>') +
       '<p class="hint">Fuori ci sono circa ' + it(tm(m), 0) + ' °C: la pompa di calore rende ' + it(kM.k.cop, 1) + ' kWh di calore per ogni kWh di corrente. Si cambia solo se il risparmio è tangibile: almeno 10 € al mese.' + U.aiuto('pompa') + '</p>' +
-      '<p class="hint">' + (v.cambia ? '' : 'Il gas tornerebbe conveniente solo se la luce superasse circa ' + it(pr.gas * (pr.mG || E.P.marg) / (E.P.kwhPerSmc * E.P.eff) * kM.k.cop / (pr.mL || E.P.marg), 2) + ' €/kWh, con il gas a ' + it(pr.gas, 2) + ' €/Smc.') + '</p><div class="seg" role="group" aria-label="Fonte in uso"><button type="button" data-f="elettrica" aria-pressed="' + (st.fonte === 'elettrica') + '">' + U.I('bolt') + 'Elettrica</button><button type="button" data-f="gas" aria-pressed="' + (st.fonte === 'gas') + '">' + U.I('flame') + 'Gas metano</button></div></section>';
+      '<p class="hint">' + (v.cambia ? '' : 'Il gas tornerebbe conveniente solo se la luce superasse circa ' + it(pr.gas * (pr.mG || E.P.marg) / (E.P.kwhPerSmc * E.P.eff) * kM.k.cop / (pr.mL || E.P.marg), 2) + ' €/kWh, con il gas a ' + it(pr.gas, 2) + ' €/Smc.') + '</p><div class="seg" role="group" aria-label="Fonte in uso"><button type="button" data-f="elettrica" aria-pressed="' + (st.fonte === 'elettrica') + '">' + U.I('bolt') + 'Elettrica</button><button type="button" data-f="gas" aria-pressed="' + (st.fonte === 'gas') + '">' + U.I('flame') + 'Gas metano</button><button type="button" data-f="misto" aria-pressed="' + (st.fonte === 'misto') + '">' + U.I('mix') + 'Misto</button></div></section>';
+    // Card crossover e split misto
+    var cx = E.crossover(pr);
+    h += '<section class="card"><b>Temperatura di crossover</b>';
+    if (cx.t <= -99) h += '<p class="ok">Con i tuoi prezzi la pompa di calore conviene sempre, a qualunque temperatura.</p>';
+    else if (cx.t >= 99) h += '<p class="ovr">Con i tuoi prezzi il gas conviene sempre, a qualunque temperatura.</p>';
+    else h += '<p class="sm">Sotto <strong>' + it(cx.t, 1) + ' °C</strong> fuori la caldaia a gas conviene di più. Sopra, la pompa di calore è più economica.</p><p class="hint">COP di pareggio: ' + it(cx.copBe, 2) + '. Se la temperatura esterna scende, il COP della pompa di calore cala e il gas diventa competitivo.</p>';
+    h += '</section>';
+    // Split mensile misto
+    if (st.fonte === 'misto') {
+      var sp = E.splitMensile(st, tm, pr);
+      h += '<section class="card"><b>Split misto mese per mese</b><ul class="lst">' + sp.rows.map(function (r) {
+        var e = E.etichetta(r.fonte), lab = e.nome;
+        return '<li><span><strong>' + S.MESI[r.m].nome + '</strong><span class="wh">' + lab + ' · ' + eur(r.k.misto) + '</span></span><span class="deg tn">' + U.I(e.icon) + '</span></li>';
+      }).join('') + '</ul><p class="ok">Stagione in misto: ' + eur(sp.totMisto) + ' · risparmi ' + eur(sp.rispGas) + ' vs solo gas, ' + eur(sp.rispEl) + ' vs solo elettrica.</p></section>'
+    }
     h += budgetCard(st, now, tm, pr) + BU.html(st);
     h += '<h2>Prezzi di mercato</h2><section class="card"><ul class="lst"><li><span><strong>Luce</strong><span class="wh">tutto compreso</span></span><span class="deg tn">' + it(pr.luce, 4) + ' €/kWh</span></li><li><span><strong>Gas</strong><span class="wh">tutto compreso</span></span><span class="deg tn">' + it(pr.gas, 3) + ' €/Smc</span></li></ul>' +
       '<p class="hint">' + fonti(pr) + (mkt ? (E.vecchio(mkt, now) ? '<span class="ovr">Dati di mercato di oltre un mese fa: tocca Cerca nuovi dati di mercato.</span> ' : '') + 'Dati di mercato aggiornati al ' + esc(mkt.aggiornato) + '. ' + esc(mkt.fonte || '') : (mktErr ? 'Dati di mercato non raggiungibili ora.' : 'Carico i dati…')) + '</p>' +
